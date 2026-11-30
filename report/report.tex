@@ -28,7 +28,8 @@
 \noindent In its 2026 mathematics release OpenAI published a Lean-verified proof that a classical Li\'enard system of
 degree at most five has at most two limit cycles, together with a 160-page manuscript, not formalized, claiming a
 uniform bound on limit cycles for planar polynomial vector fields of every degree. We report an independent check of
-the first, a Lean derivation of one consequence of it that is conditional on a single named hypothesis, and a
+the first, a Lean corollary of it for a slow--fast family (unconditional for small values of the parameter,
+conditional on a named hypothesis otherwise), and a
 section-by-section reading record of the second. We prove no new theorem about limit cycles. The quintic proof passed
 every machine check we ran. In the manuscript we found no error and verified no theorem; we list where the unchecked
 steps are. Nearly all of this work was carried out with AI systems under the direction of one person, and the report
@@ -47,9 +48,9 @@ manuscript are theirs.
 \item \textbf{A re-check of the Lean proof} (Section~\ref{sec:check}). From a clean machine at their pinned versions:
 all 146 files build; the theorem proved is the stated one; it uses only Lean's three standard axioms; all modules
 replay in the kernel.
-\item \textbf{A conditional corollary in Lean} (Section~\ref{sec:bridge}). For a slow--fast degree-five family, at
-most two periodic orbits in the whole plane, isolated or not, assuming Hypothesis~\ref{hyp:H}. The hypothesis is not
-proved.
+\item \textbf{A corollary in Lean} (Section~\ref{sec:bridge}). For a slow--fast degree-five family, at most two
+periodic orbits in the whole plane, isolated or not: proved for small $\eps$ (Theorem~\ref{thm:small}), and for every
+$\eps$ under Hypothesis~\ref{hyp:H}, which is otherwise not proved.
 \item \textbf{An account of why the bound is two} (Section~\ref{sec:why}), relating their global argument to the
 slow--fast literature. It is a reading of their paper, not an independent derivation.
 \item \textbf{A reading record of the uniform-bound manuscript} (Section~\ref{sec:audit}): 153 classified steps over
@@ -129,7 +130,7 @@ No independent kernel (such as nanoda) was run on their proof, and their own Com
 executed. The definitions were not reviewed by a specialist. The 40-page paper was read by an AI system, which found
 no gap and confirmed numerically that the method's key inequality fails in degree six, as it must.
 
-\section{A conditional corollary}\label{sec:bridge}
+\section{A corollary for a slow--fast family}\label{sec:bridge}
 
 \subsection{The family}
 
@@ -172,20 +173,47 @@ isolated; and their case analysis bounds isolated zeros by two. A second theorem
 (\lean{Lie5.local\_two\_cycle\_bound\_of\_matching}) restates this in the local form we had originally aimed at.
 Its proof gives a global bound, so the ``window'' in that statement plays no role.
 
-Both theorems compile with no \lean{sorry} and depend only on the three standard axioms. A CI job checks this and
-fails if the hypothesis ever disappears from the statements without the documentation being updated.
+\subsection{The hypothesis holds for small $\eps$}
 
-\subsection{Status of the hypothesis}
+Hypothesis~\ref{hyp:H} is not needed for, and not addressed by, \cite{oaiquintic}. We prove it when the equilibrium is
+a strongly attracting node.
 
-Hypothesis~\ref{hyp:H} is \textbf{not proved}. It is not needed for, and not addressed by, \cite{oaiquintic}. We believe it for the classical reason: the leading coefficient of $G$
-is positive, so the system is dissipative at infinity and cannot have a band of periodic orbits reaching out to
-infinity. What we have:
+\begin{theorem}[Lean: \lean{Lie5.periodicOrbits\_encard\_le\_two\_small\_eps}]\label{thm:small}
+Let $\eps>0$, $F'(\lambda)<0$ and $F'''(\lambda)>0$. If $\sqrt\eps\le -F'(\lambda)/8$, then \eqref{eq:ours} has at most
+two periodic orbits in the plane.
+\end{theorem}
 
-\begin{itemize}
-\item \emph{An exact identity.} With $E=(X^2+W^2)/2$, $\dot E=-X\,G(X)$, so $\oint X\,G(X)\,dt=0$ on a periodic orbit.
-\item \emph{Numerics.} At the reference coefficients the return displacement on the positive $W$-axis is negative and
-grows with amplitude, for $\eps=1,\ 0.1,\ 0.01$ (for instance $-7.04,\ -7.24,\ -7.39$ at $W_0=8$).
-\end{itemize}
+\noindent\emph{Idea.} With $G'(0)=-F'(\lambda)/\sqrt\eps\ge 8$ the graph of $G$ is steep near the equilibrium:
+$G(x)-G(0)>2x$ for small $x>0$. In the arch coordinates of Section~\ref{sec:why}, the parabola $u=(y-G(0))^2/2$ is then a
+barrier, so small arches fall into the node and are not transverse; and as the peak decreases towards the first
+non-transverse one, the lower endpoint of the right arch tends to the equilibrium height, so $r-M_+\to 0$. The far
+endpoint keeps a fixed distance from that height for every admissible width, $M_++r\ge d_+>0$, and the rotated system
+gives the mirror statements on the left. Hence $\Delta=(M_+-r)+(r-M_-)$ or $\Delta=(M_++r)-(r+M_-)$ is positive at a
+suitable width, and Hypothesis~\ref{hyp:H} holds.
+
+As a consequence the local two-cycle statement we had originally aimed at holds for all sufficiently small $\eps$
+on a compact neighbourhood of the reference coefficients; in Lean this is
+\lean{Lie5.local\_two\_cycle\_bound}. Three caveats. The threshold is not sharp: at the reference point $-F'(\lambda)\approx 0.005$,
+so the range is about $\eps<4\cdot10^{-7}$. The proof never uses the window, so the local statement is a corollary of
+the global one. And everything rests on Theorem~\ref{thm:oai}.
+
+\subsection{What was checked, and what remains open}
+
+All theorems of this section compile with no \lean{sorry} and depend only on the three standard axioms. The three
+unconditional statements are written out, with their fourteen definitions, in a file that imports only Mathlib
+(\lean{lean-bridge/Challenge.lean}). On a clean runner, CI replays the proof modules with \lean{leanchecker} and runs
+Comparator, the Lean community's statement-pinning tool, which accepts the proofs as proofs of exactly those statements
+on the permitted axioms; a second run with the independent kernel nanoda also accepts them. Comparator rejected our
+first attempt: the definitions were spread over several proof files and one compiled differently from its copy in the
+challenge file, although the source text was the same. It passed once the definitions were kept in a single file
+mirroring the challenge. For the conditional theorems CI fails if the hypothesis ever disappears from the statements.
+
+For $\eps$ above the threshold Hypothesis~\ref{hyp:H} is \textbf{not proved}. We believe it for the classical reason:
+the leading coefficient of $G$ is positive, so the system is dissipative at infinity and cannot have a band of periodic
+orbits reaching out to infinity. The evidence is an exact identity (with $E=(X^2+W^2)/2$, $\dot E=-X\,G(X)$, so
+$\oint X\,G(X)\,dt=0$ on a periodic orbit) and numerics: at the reference coefficients the return displacement on the
+positive $W$-axis is negative and grows with amplitude, for $\eps=1,\ 0.1,\ 0.01$ (for instance
+$-7.04,\ -7.24,\ -7.39$ at $W_0=8$).
 
 \section{Why two}\label{sec:why}
 
@@ -310,7 +338,7 @@ verified against recorded SHA-256 checksums, so a reviewer does not have to trus
 
 No specialist in the qualitative theory of differential equations has reviewed this report or the underlying notes.
 Every reading described here was done by an AI system. The numerical checks are sanity checks at a few parameter
-values. The conditional theorem of Section~\ref{sec:bridge} is conditional. The manuscript \cite{oaiuniform} is 160
+values. Outside the small-$\eps$ range the theorem of Section~\ref{sec:bridge} is conditional. The manuscript \cite{oaiuniform} is 160
 pages of hard analysis and nothing here should be read as evidence that it is correct or incorrect.
 
 \paragraph{How the work was done.} The Lean code, scripts, notes and this report were produced largely with

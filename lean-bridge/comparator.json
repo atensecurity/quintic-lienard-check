@@ -1,0 +1,16 @@
+{
+  "challenge_module": "Challenge",
+  "solution_module": "Bridge",
+  "theorem_names": [
+    "Lie5.periodicOrbits_encard_le_two_small_eps",
+    "Lie5.local_two_cycle_bound_small_eps",
+    "Lie5.local_two_cycle_bound"
+  ],
+  "definition_names": [],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ],
+  "enable_nanoda": false
+}

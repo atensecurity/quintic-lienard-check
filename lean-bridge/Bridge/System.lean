@@ -1,4 +1,5 @@
 import OAI.Analysis.LienardCycles.Model
+import Bridge.Defs
 
 /-!
 # Our slow–fast quintic system, and its classical form
@@ -12,30 +13,6 @@ Liénard system `X' = W − G(X)`, `W' = −X` of `OAI.QuinticLienard` (OpenAI, 
 open Set Polynomial
 
 namespace Lie5
-
-/-- The quintic `F_{a,b}` with `F(0) = 0` and `F'(x) = -x (x-a) (x-b) (x-1)`. -/
-noncomputable def F (a b x : ℝ) : ℝ :=
-  -(x ^ 5 / 5 - (1 + a + b) * x ^ 4 / 4 + (a * b + a + b) * x ^ 3 / 3 - a * b * x ^ 2 / 2)
-
-/-- The derivative `f = F'`. -/
-noncomputable def f (a b x : ℝ) : ℝ := -x * (x - a) * (x - b) * (x - 1)
-
-/-- The Liénard vector field `(x, y) ↦ (F(x) − y, ε (x − λ))`. -/
-noncomputable def field (a b lam ε : ℝ) (p : ℝ × ℝ) : ℝ × ℝ :=
-  (F a b p.1 - p.2, ε * (p.1 - lam))
-
-/-- `γ` is a nonconstant periodic solution of the system (a periodic orbit's parametrization). -/
-structure IsPeriodicSolution (a b lam ε : ℝ) (γ : ℝ → ℝ × ℝ) : Prop where
-  period : ∃ T > 0, ∀ t, γ (t + T) = γ t
-  nonconst : ∃ s t, γ s ≠ γ t
-  ode : ∀ t, HasDerivAt γ (field a b lam ε (γ t)) t
-
-/-- A periodic orbit is the image of a periodic solution. -/
-def IsPeriodicOrbit (a b lam ε : ℝ) (O : Set (ℝ × ℝ)) : Prop :=
-  ∃ γ, IsPeriodicSolution a b lam ε γ ∧ range γ = O
-
-/-- `F'''(λ)` for `F = F_{a,b}`. -/
-noncomputable def F3 (a b lam : ℝ) : ℝ := -(12 * lam ^ 2 - 6 * (1 + a + b) * lam + 2 * (a * b + a + b))
 
 /-- Taylor coefficients at `λ` of `G(X) = −F_{a,b}(X + λ)/s`. -/
 noncomputable def gcoef (a b lam s : ℝ) : Fin 6 → ℝ :=

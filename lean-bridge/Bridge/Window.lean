@@ -55,26 +55,6 @@ theorem periodicOrbits_encard_le_two {a b lam ε : ℝ} (hε : 0 < ε) (hf : f a
 
 /-! ### The window statement of the main package -/
 
-/-- `a_p = (√5 − 1)/4`. -/
-noncomputable def aP : ℝ := (Real.sqrt 5 - 1) / 4
-/-- `b_p = (5 − √5)/4 = 1 − a_p`. -/
-noncomputable def bP : ℝ := (5 - Real.sqrt 5) / 4
-
-/-- Upper apex `x_max` of an orbit: the supremum of its `x`-coordinates. -/
-noncomputable def xMax (O : Set (ℝ × ℝ)) : ℝ := sSup (Prod.fst '' O)
-
-/-- Lower apex `x_min` of an orbit: the infimum of its `x`-coordinates. -/
-noncomputable def xMin (O : Set (ℝ × ℝ)) : ℝ := sInf (Prod.fst '' O)
-
-def InApexWindow (a b d Δ : ℝ) (O : Set (ℝ × ℝ)) : Prop :=
-  |xMax O - 1| < d ∧ xMin O < 0 ∧ |F a b (xMin O) - F a b a| < Δ
-
-def windowOrbits (a b lam ε d Δ : ℝ) : Set (Set (ℝ × ℝ)) :=
-  {O | IsPeriodicOrbit a b lam ε O ∧ InApexWindow a b d Δ O}
-
-def AdmissibleCoeffs (θ : ℝ × ℝ × ℝ) : Prop :=
-  0 < θ.1 ∧ θ.1 < θ.2.2 ∧ θ.2.2 < θ.2.1 ∧ θ.2.1 < 1 ∧ 1 / 2 < θ.2.2
-
 private lemma sqrt5_bounds : (2.2 : ℝ) < Real.sqrt 5 ∧ Real.sqrt 5 < 2.3 := by
   constructor
   · rw [Real.lt_sqrt (by norm_num)]; norm_num

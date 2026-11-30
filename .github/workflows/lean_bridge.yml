@@ -3,8 +3,9 @@ name: Lean bridge (our reduction on OpenAI's quintic proof)
 # Builds lean-bridge/ on a clean Linux runner: OpenAI's 146 files (fetched unmodified at the
 # pinned upstream commit and verified against recorded SHA-256 checksums; Apache-2.0) plus our Bridge/ modules, at THEIR toolchain and Mathlib commit. Then audits our theorems:
 # no sorry in Bridge/, standard axioms only, and the explicit hypothesis is still visible in the statements.
-# A green run means: the conditional theorems are proved from OpenAI's library. It does NOT mean the remaining
-# hypothesis (MatchingNotIdenticallyZero) is proved, and it does not touch the main package in lean/.
+# A green run means: the theorems are proved from OpenAI's library. The hypothesis MatchingNotIdenticallyZero is proved
+# only for small eps (node regime); for other eps the conditional theorems still carry it. It is not an audit
+# of the statements, and it does not touch the main package in lean/.
 
 on:
   workflow_dispatch:
@@ -59,9 +60,21 @@ jobs:
           #check @Lie5Bridge.periodicOrbits_encard_le_two_case2
           #check @Lie5.periodicOrbits_encard_le_two
           #check @Lie5.local_two_cycle_bound_of_matching
+          #check @Lie5Bridge.matchingDelta_ne_zero_of_steep
+          #check @Lie5Bridge.periodicOrbits_encard_le_two_of_steep
+          #check @Lie5.periodicOrbits_encard_le_two_of_node
+          #check @Lie5.local_two_cycle_bound_small_eps
+          #check @Lie5.periodicOrbits_encard_le_two_small_eps
+          #check @Lie5.local_two_cycle_bound
           #print axioms Lie5Bridge.periodicOrbits_encard_le_two_case2
           #print axioms Lie5.periodicOrbits_encard_le_two
           #print axioms Lie5.local_two_cycle_bound_of_matching
+          #print axioms Lie5Bridge.matchingDelta_ne_zero_of_steep
+          #print axioms Lie5Bridge.periodicOrbits_encard_le_two_of_steep
+          #print axioms Lie5.periodicOrbits_encard_le_two_of_node
+          #print axioms Lie5.local_two_cycle_bound_small_eps
+          #print axioms Lie5.periodicOrbits_encard_le_two_small_eps
+          #print axioms Lie5.local_two_cycle_bound
           EOF
           lake env lean Check.lean 2>&1 | tee check.log
           python3 - <<'EOF'
@@ -69,7 +82,7 @@ jobs:
           t = open('check.log').read()
           if re.search(r'\berror\b', t): sys.exit("check: Lean reported an error")
           found = re.findall(r"'([^']+)' depends on axioms: \[([^\]]*)\]", t, re.S)
-          if len(found) != 3: sys.exit(f"check: expected 3 axiom reports, got {len(found)}")
+          if len(found) != 9: sys.exit(f"check: expected 9 axiom reports, got {len(found)}")
           ok = {'propext', 'Classical.choice', 'Quot.sound'}
           for name, ax in found:
               axs = {a.strip() for a in ax.replace('\n', ' ').split(',') if a.strip()}
@@ -77,8 +90,105 @@ jobs:
               if axs - ok: sys.exit(f"check: non-standard axioms in {name}: {sorted(axs - ok)}")
           if 'MatchingNotIdenticallyZero' not in t:
               sys.exit("check: the explicit hypothesis no longer appears in the statements; update this check and the docs")
-          print("check: ok - conditional theorems proved, standard axioms only, hypothesis still explicit")
+          print("check: ok - nine theorems, standard axioms only; the three conditional ones still state their hypothesis")
           EOF
+
+      # Statement pin. lean-bridge/Challenge.lean imports Mathlib only and states the unconditional results with `sorry`.
+      # (1) every definition in it must occur, character for character up to whitespace, in the Bridge sources;
+      # (2) each of its theorem statements, read in the Bridge's own namespace, must follow from the Bridge theorem of
+      #     the same name applied to the statement's own hypotheses, in order. Together: the Bridge proves the statements written in the
+      #     challenge file. This is our own pin, not Comparator (lake comparator needs Lean >= 4.35; this package is 4.34.1).
+      - name: Statement pin against Challenge.lean
+        run: |
+          cd lean-bridge
+          python3 - <<'EOF'
+          import re, glob, sys
+          ch = open('Challenge.lean').read()
+          src = ' '.join(''.join(open(f).read() for f in sorted(glob.glob('Bridge/*.lean'))).split())
+          body = ch[ch.index('namespace Lie5'):]
+          defs = re.findall(r'^(?:noncomputable )?def .*?(?=\n\n|\n/--|\ntheorem |\nend )', body, flags=re.S | re.M)
+          if len(defs) < 10: sys.exit(f"pin: only {len(defs)} definitions found in Challenge.lean; update this check")
+          missing = [d.split('\n')[0] for d in defs if ' '.join(d.split()) not in src]
+          if missing: sys.exit("pin: definitions in Challenge.lean that are not verbatim in Bridge/: " + '; '.join(missing))
+          dfs = open('Bridge/Defs.lean').read()
+          cut = lambda t: t[t.index('open Set Filter Topology'):]
+          if not cut(ch).startswith(cut(dfs).rsplit('end Lie5', 1)[0].rstrip()):
+              sys.exit("pin: Challenge.lean's definition block is not identical to Bridge/Defs.lean")
+          thms = re.findall(r'^theorem (\S+)(.*?):= by\n\s*sorry', body, flags=re.S | re.M)
+          if len(thms) != 3: sys.exit(f"pin: expected 3 challenge theorems, found {len(thms)}")
+          opens = [l for l in ch[:ch.index('namespace Lie5')].split('\n') if l.startswith('open ')]
+          out = ['import Bridge'] + opens + ['namespace Lie5']
+          def explicit_names(sig):
+              # names bound by the top-level ( ... ) groups of the signature, in order
+              names, depth, start, i = [], 0, None, 0
+              while i < len(sig):
+                  c = sig[i]
+                  if c in '({[':
+                      if depth == 0: start = (c, i)
+                      depth += 1
+                  elif c in ')}]':
+                      depth -= 1
+                      if depth == 0 and start and start[0] == '(':
+                          names += sig[start[1] + 1:i].split(':', 1)[0].split()
+                  elif c == ':' and depth == 0:
+                      break
+                  i += 1
+              return names
+          for name, sig in thms:
+              out += [f'theorem pin_{name}{sig}:=', f'  {name} ' + ' '.join(explicit_names(sig)), '']
+              out += [f'#print axioms pin_{name}']
+          out += ['end Lie5']
+          open('Pin.lean', 'w').write('\n'.join(out) + '\n')
+          print(f"pin: {len(defs)} definitions verbatim in Bridge/, {len(thms)} statements to check:", ', '.join(n for n, _ in thms))
+          EOF
+          lake env lean Pin.lean 2>&1 | tee pin.log
+          if grep -q -E "error|sorry" pin.log; then echo "pin: FAILED"; exit 1; fi
+          test "$(grep -c "depends on axioms" pin.log)" -eq 3
+          if grep "depends on axioms" pin.log | grep -v -q "\[propext, Classical.choice, Quot.sound\]"; then echo "pin: non-standard axioms"; exit 1; fi
+          echo "pin: ok - the Bridge proves the three statements of Challenge.lean, on standard axioms"
+
+      - name: Kernel replay of our Bridge modules with leanchecker (one at a time)
+        run: |
+          cd lean-bridge
+          TOOLBIN="$(dirname "$(elan which lean)")"
+          n=0
+          for f in Bridge/*.lean Bridge.lean; do
+            m=$(echo "$f" | sed 's#/#.#g; s#\.lean$##')
+            lake env "$TOOLBIN/leanchecker" "$m" > replay.out 2>&1 || { echo "leanchecker FAILED on $m"; tail -20 replay.out; exit 1; }
+            n=$((n+1))
+          done
+          echo "leanchecker (Bridge modules): ok, $n modules"
+
+      # Comparator, the community's statement-pinning tool. `lake comparator` exists only from Lean 4.35; this package is
+      # on 4.34.1, so the standalone tool is built here at this package's toolchain. It checks, in a sandbox, that the
+      # solution module proves the theorems of the challenge module with the same statements and only the permitted
+      # axioms. Required: it first passed on run 46511703664, after the definitions were moved into Bridge/Defs.lean.
+      - name: Comparator (standalone build at this toolchain)
+        run: |
+          go install github.com/zouuup/landrun/cmd/landrun@main
+          git clone -q --branch v4.34.0 --depth 1 https://github.com/leanprover/comparator /tmp/comparator
+          cp lean-bridge/lean-toolchain /tmp/comparator/lean-toolchain
+          (cd /tmp/comparator && lake build lean4export comparator 2>&1 | tail -5)
+          export COMPARATOR_LANDRUN="$HOME/go/bin/landrun"
+          export COMPARATOR_LEAN4EXPORT=/tmp/comparator/.lake/packages/lean4export/.lake/build/bin/lean4export
+          cd lean-bridge
+          lake build Challenge 2>&1 | tail -3
+          lake env /tmp/comparator/.lake/build/bin/comparator comparator.json 2>&1 | tee comparator.log
+          test "${PIPESTATUS[0]}" -eq 0
+          echo "comparator: ok"
+
+      - name: Comparator again with nanoda, an independent kernel written in Rust
+        run: |
+          git clone -q --depth 1 https://github.com/ammkrn/nanoda_lib /tmp/nanoda
+          (cd /tmp/nanoda && cargo build --release 2>&1 | tail -3)
+          export COMPARATOR_NANODA=/tmp/nanoda/target/release/nanoda_bin
+          export COMPARATOR_LANDRUN="$HOME/go/bin/landrun"
+          export COMPARATOR_LEAN4EXPORT=/tmp/comparator/.lake/packages/lean4export/.lake/build/bin/lean4export
+          cd lean-bridge
+          python3 -c "import json; c=json.load(open('comparator.json')); c['enable_nanoda']=True; json.dump(c, open('comparator-nanoda.json','w'), indent=2)"
+          lake env /tmp/comparator/.lake/build/bin/comparator comparator-nanoda.json 2>&1 | tee comparator-nanoda.log
+          test "${PIPESTATUS[0]}" -eq 0
+          echo "comparator with nanoda: ok"
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -87,3 +197,7 @@ jobs:
           path: |
             lean-bridge/build.log
             lean-bridge/check.log
+            lean-bridge/pin.log
+            lean-bridge/comparator.log
+            lean-bridge/comparator-nanoda.log
+            lean-bridge/Pin.lean

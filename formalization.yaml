@@ -1,0 +1,83 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathlib-initiative/formalization.yaml/main/schema/formalization.schema.json
+# What this repository formalizes. Paths are relative to the repository root.
+# The quintic Liénard theorem itself is OpenAI's (openai/math, family 143). It is fetched, not stored, and is listed
+# under related_formalizations, not as a result of ours.
+version: "v0.4"
+
+project:
+  name: "quintic-lienard-check"
+  description: "An independent check of OpenAI's Lean proof of the quintic Liénard bound, and a corollary for a slow-fast family built on it."
+  authors: ["Nyah Check"]
+  responsible_maintainers: ["Nyah Check"]
+  license: "Apache-2.0"
+
+repository:
+  role: "substantive-development"
+
+sources:
+  - title: "Checking an AI-generated proof: the quintic Liénard bound and its companion manuscript"
+    authors: ["Nyah Check"]
+    id: report/report.pdf
+    type: report
+    relationship: "formalizes"
+    note: "Section 4 states the theorems formalized in lean-bridge/. The report is not peer reviewed."
+    author_endorsement: "participated"
+
+  - title: "Two limit cycles for quintic Liénard systems"
+    authors: ["OpenAI"]
+    id: "https://github.com/openai/math"
+    type: article
+    relationship: "background"
+    note: "Family 143 of the OpenAI Math Release, 24 September 2026. Our results are corollaries of its main theorem."
+    author_endorsement: "not-contacted"
+
+related_formalizations:
+  - id: "https://github.com/openai/math"
+    relationship: "builds-on"
+    note: "lean-bridge imports OAI.Analysis.LienardCycles (146 files) at commit 3344da59991ed94f9ba711217b29c1d760badfa6, fetched by lean-bridge/fetch-oai.sh and verified against lean-bridge/OAI.sha256. Their theorem OAI.QuinticLienard.main is not ours."
+
+classification:
+  arxiv: ["math.DS", "math.CA"]
+  msc2020: ["34C07"]
+
+automation:
+  methods:
+    - method: "agent"
+      models: ["Claude (Anthropic)"]
+      prompting_notes: "Lean code, scripts and documents were written by AI agents directed by one person, who decided what to claim."
+  notes: "No part of the Lean was written by hand. Statements were re-read against the mathematics by an AI system, not by a specialist."
+
+status:
+  scope: "Partial. The slow-fast corollary is proved for small ε (sqrt ε ≤ −F′(λ)/8) and is conditional on a named hypothesis (MatchingNotIdenticallyZero) for larger ε. The older package lean/ has two headline statements ending in sorry; one of them is proved in lean-bridge/ instead, because lean/ cannot import OpenAI's library."
+  sorry_count: 2
+  sorry_in_definitions: 0
+  axioms: ["propext", "Classical.choice", "Quot.sound"]
+
+  main_results:
+    - declaration: Lie5.periodicOrbits_encard_le_two_small_eps
+      file: lean-bridge/Bridge/Local.lean
+      sorry_count: 0
+      axioms: ["propext", "Classical.choice", "Quot.sound"]
+      comparator_config: lean-bridge/comparator.json
+
+    - declaration: Lie5.local_two_cycle_bound_small_eps
+      file: lean-bridge/Bridge/Local.lean
+      sorry_count: 0
+      axioms: ["propext", "Classical.choice", "Quot.sound"]
+      comparator_config: lean-bridge/comparator.json
+
+    - declaration: Lie5.local_two_cycle_bound
+      file: lean-bridge/Bridge/MainForm.lean
+      sorry_count: 0
+      axioms: ["propext", "Classical.choice", "Quot.sound"]
+      comparator_config: lean-bridge/comparator.json
+
+fidelity:
+  divergences: "The local statements are proved as corollaries of a bound on all periodic orbits in the plane; the window sizes and the balance integral in their hypotheses are not used. The threshold on ε is not sharp."
+
+review:
+  status: unchecked
+  notes: "No specialist has reviewed the statements or the report."
+
+acknowledgements: >-
+  The quintic Liénard theorem and its Lean proof are OpenAI's (Apache-2.0). The results here are corollaries of it.

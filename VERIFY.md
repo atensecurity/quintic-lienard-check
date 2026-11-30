@@ -1,7 +1,7 @@
 # Reviewer's guide
 
 This repository has no result of its own. It checks OpenAI's quintic Liénard theorem, derives one consequence in Lean
-(conditionally), and records a reading of their uniform-bound manuscript. This page says how to rerun every machine
+(unconditionally for small `ε`, conditionally otherwise), and records a reading of their uniform-bound manuscript. This page says how to rerun every machine
 check and what no tool checks for you.
 
 ## Reading order
@@ -10,7 +10,8 @@ check and what no tool checks for you.
 2. [`docs/quintic-check.md`](docs/quintic-check.md): the check of their Lean proof.
 3. [`lean/Challenge.lean`](lean/Challenge.lean) and [`lean/Lie5/Reduction.lean`](lean/Lie5/Reduction.lean): our
    definitions, statements and the change of variables to the classical form. Read them as critically as a proof.
-4. [`lean-bridge/README.md`](lean-bridge/README.md): the conditional theorem and its one hypothesis.
+4. [`lean-bridge/Challenge.lean`](lean-bridge/Challenge.lean): the three statements we claim, on Mathlib alone; then
+   [`lean-bridge/README.md`](lean-bridge/README.md) for what is unconditional and what is not.
 5. [`docs/analysis/why-two.md`](docs/analysis/why-two.md) and
    [`docs/analysis/uniform-bounds-audit/README.md`](docs/analysis/uniform-bounds-audit/README.md).
 
@@ -19,7 +20,7 @@ check and what no tool checks for you.
 | Check | How to run | Passing means | It does not mean |
 |---|---|---|---|
 | OpenAI's quintic proof | workflow `verify_oai_quintic.yml` | builds at their pins; statement pinned; standard axioms; kernel replay of 146 modules | the definitions are the right ones; anything about the uniform bound |
-| Bridge package | workflow `lean_bridge.yml`, or `./fetch-oai.sh` then `lake build Bridge` in `lean-bridge/` | the fetched files match the recorded checksums; our three theorems have no `sorry` and standard axioms | the hypothesis `MatchingNotIdenticallyZero` holds |
+| Bridge package | workflow `lean_bridge.yml`, or `./fetch-oai.sh` then `lake build Bridge` in `lean-bridge/` | the fetched files match the recorded checksums; our theorems have no `sorry` and standard axioms; `Challenge.lean`'s definitions are identical to `Bridge/Defs.lean`; the Bridge modules replay with `leanchecker`; Comparator accepts the three statements, and again with the independent kernel nanoda | that the statements say what you want (read `Challenge.lean`); the hypothesis `MatchingNotIdenticallyZero` for larger `ε` |
 | Our Lean project, lenient | `make lean-cache`, then `make verify` | everything except the two headline statements is proved; lists and pins agree | the headline statements are proved (they end in `sorry`) |
 | Our Lean project, strict | `make lean`, `make lean-paranoid` | **expected to fail** while `Lie5/Statement.lean` contains `sorry` | |
 | Statement pinning | `make lean-comparator-proved` (Linux with bubblewrap) | the proved theorems are exactly those in `lean/Challenge.lean` | |
