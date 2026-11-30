@@ -1,0 +1,103 @@
+name: Lean Action CI
+
+# Runs only when something it checks has changed (Lean sources, the Makefile, or this file).
+# Documentation-only commits do not trigger it. Use "Run workflow" (workflow_dispatch) to run it by hand.
+on:
+  push:
+    paths: &watched
+      - 'lean/**'
+      - 'Makefile'
+      - '.github/workflows/lean_action_ci.yml'
+  pull_request:
+    paths: *watched
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Strict: green ONLY when the formal proof is complete (no sorry). Red until then, by design.
+  lean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o elan-init.sh
+          sh elan-init.sh -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: make lean-cache
+      - run: make lean
+
+  # Informational: compiles what exists (sorry allowed) and reports proved vs. unproved.
+  lean-progress:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o elan-init.sh
+          sh elan-init.sh -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: make lean-cache
+      - run: make lean-progress
+
+  # Cheap consistency checks of the verification setup (no Lean build).
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: make lean-sync
+
+  # Comparator: the solution (Lie5) must prove exactly the statements in lean/Challenge.lean, with standard axioms only.
+  comparator-proved:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install elan and bubblewrap
+        run: |
+          sudo apt-get update && sudo apt-get install -y bubblewrap
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o elan-init.sh
+          sh elan-init.sh -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: make lean-cache
+      - run: make lean-comparator-proved
+
+  # Headline theorems. This job is green in two cases, and says which in its summary:
+  #   - Comparator accepts them (they are proved), or
+  #   - Comparator rejects them ONLY because they still depend on `sorry` (the known, expected state today).
+  # It is red if Comparator fails for any other reason (statement or definition mismatch, build error, other axiom),
+  # which is the case that needs attention. `make lean-comparator` itself is unchanged and still fails on sorry.
+  comparator:
+    name: comparator (headline theorems; status)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install elan and bubblewrap
+        run: |
+          sudo apt-get update && sudo apt-get install -y bubblewrap
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o elan-init.sh
+          sh elan-init.sh -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: make lean-cache
+      - name: Run Comparator on the headline theorems and classify the outcome
+        run: |
+          set +e
+          make lean-comparator > comparator.log 2>&1
+          rc=$?
+          tail -8 comparator.log
+          if [ $rc -eq 0 ]; then
+            echo "### Headline theorems: PROVED (Comparator accepts them)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if grep -q "Illegal axiom detected: 'sorryAx'" comparator.log \
+             && ! grep -q "Const does not match\|does not match between challenge\|error: build failed" comparator.log; then
+            echo "### Headline theorems: NOT YET PROVED (they still depend on sorry). Statements match the challenge." >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::Headline theorems still depend on sorry; this is the expected state, not a regression."
+            exit 0
+          fi
+          echo "### Headline theorems: Comparator failed for a reason other than sorry. See the log." >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::Comparator failed for a reason other than sorry"
+          exit 1
+

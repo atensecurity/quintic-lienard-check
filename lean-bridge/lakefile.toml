@@ -1,0 +1,17 @@
+# Bridge package: our reduction on top of OpenAI's quintic Lienard formalization.
+# Pinned to THEIR toolchain and Mathlib commit; the main package in ../lean is separate and unaffected.
+# OAI/ holds their files (Apache-2.0, github.com/openai/math at 3344da59), fetched by ./fetch-oai.sh and not committed.
+name = "bridge"
+defaultTargets = ["Bridge"]
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "d13f23b723b8a846827a245b89c10fc7d3f11612"
+
+[[lean_lib]]
+name = "OAI"
+globs = ["OAI.Analysis.LienardCycles.+"]
+
+[[lean_lib]]
+name = "Bridge"

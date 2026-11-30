@@ -1,0 +1,89 @@
+name: Lean bridge (our reduction on OpenAI's quintic proof)
+
+# Builds lean-bridge/ on a clean Linux runner: OpenAI's 146 files (fetched unmodified at the
+# pinned upstream commit and verified against recorded SHA-256 checksums; Apache-2.0) plus our Bridge/ modules, at THEIR toolchain and Mathlib commit. Then audits our theorems:
+# no sorry in Bridge/, standard axioms only, and the explicit hypothesis is still visible in the statements.
+# A green run means: the conditional theorems are proved from OpenAI's library. It does NOT mean the remaining
+# hypothesis (MatchingNotIdenticallyZero) is proved, and it does not touch the main package in lean/.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'lean-bridge/**'
+      - '.github/workflows/lean_bridge.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Source scan of our Bridge files
+        run: |
+          cd lean-bridge
+          if grep -n -E '\b(sorry|admit|axiom|native_decide|unsafe|implemented_by|opaque)\b' Bridge.lean Bridge/*.lean | grep -v -E '^[^:]+:[0-9]+:\s*(--|/-)'; then
+            echo "scan: banned construct in Bridge/"; exit 1
+          fi
+          echo "scan: ok"
+
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o elan-init.sh
+          sh elan-init.sh -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Fetch OpenAI's files at the pinned commit and verify their checksums
+        run: |
+          cd lean-bridge
+          ./fetch-oai.sh
+
+      - name: Build
+        run: |
+          cd lean-bridge
+          lake exe cache get
+          lake build Bridge 2>&1 | tee build.log | tail -30
+          test "${PIPESTATUS[0]}" -eq 0
+          if grep -q -i "declaration uses 'sorry'\|declaration uses \`sorry\`\|sorryAx" build.log; then echo "build: sorry found"; exit 1; fi
+          echo "build: ok"
+
+      - name: Axiom audit and statements of our theorems
+        run: |
+          cd lean-bridge
+          cat > Check.lean <<'EOF'
+          import Bridge
+          #check @Lie5Bridge.periodicOrbits_encard_le_two_case2
+          #check @Lie5.periodicOrbits_encard_le_two
+          #check @Lie5.local_two_cycle_bound_of_matching
+          #print axioms Lie5Bridge.periodicOrbits_encard_le_two_case2
+          #print axioms Lie5.periodicOrbits_encard_le_two
+          #print axioms Lie5.local_two_cycle_bound_of_matching
+          EOF
+          lake env lean Check.lean 2>&1 | tee check.log
+          python3 - <<'EOF'
+          import re, sys
+          t = open('check.log').read()
+          if re.search(r'\berror\b', t): sys.exit("check: Lean reported an error")
+          found = re.findall(r"'([^']+)' depends on axioms: \[([^\]]*)\]", t, re.S)
+          if len(found) != 3: sys.exit(f"check: expected 3 axiom reports, got {len(found)}")
+          ok = {'propext', 'Classical.choice', 'Quot.sound'}
+          for name, ax in found:
+              axs = {a.strip() for a in ax.replace('\n', ' ').split(',') if a.strip()}
+              print(name, sorted(axs))
+              if axs - ok: sys.exit(f"check: non-standard axioms in {name}: {sorted(axs - ok)}")
+          if 'MatchingNotIdenticallyZero' not in t:
+              sys.exit("check: the explicit hypothesis no longer appears in the statements; update this check and the docs")
+          print("check: ok - conditional theorems proved, standard axioms only, hypothesis still explicit")
+          EOF
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lean-bridge-logs
+          path: |
+            lean-bridge/build.log
+            lean-bridge/check.log

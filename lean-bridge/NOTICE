@@ -1,0 +1,9 @@
+lean-bridge depends on, and does not include, the Lean files under
+lean/OAI/Analysis/LienardCycles of https://github.com/openai/math
+(commit 3344da59991ed94f9ba711217b29c1d760badfa6), the formal proof of
+"Two limit cycles for quintic Lienard systems" (OpenAI, family 143).
+Copyright OpenAI. Licensed under the Apache License, Version 2.0.
+./fetch-oai.sh downloads them unmodified into ./OAI, with their licence,
+and verifies each file against OAI.sha256. The theorem
+OAI.QuinticLienard.main and all lemmas in those files are OpenAI's work.
+The files under Bridge/ and Bridge.lean are ours.

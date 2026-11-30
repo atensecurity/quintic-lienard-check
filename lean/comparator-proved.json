@@ -1,0 +1,17 @@
+{
+  "challenge_module": "Challenge",
+  "solution_module": "Lie5",
+  "theorem_names": [
+    "Lie5.exists_unique_balance_parameter",
+    "Lie5.hausdorff_of_window",
+    "Lie5.at_most_two_zeros",
+    "Lie5.gap_barrier",
+    "Lie5.lienard_gap_barrier_field",
+    "Lie5.lienard_trajectory_exists_field"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ]
+}

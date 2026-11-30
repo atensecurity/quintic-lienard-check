@@ -1,0 +1,163 @@
+name: Verify OpenAI quintic Lienard proof
+
+# Independent check, on a clean Linux runner, of the Lean proof published by OpenAI (github.com/openai/math, family 143:
+# "Two limit cycles for quintic Lienard systems"). Third-party code is built here, not on a developer machine.
+# What a green run means: at the pinned commit, the 146 files compile against the pinned Mathlib with no error, the
+# main theorem has exactly the statement written out in Check.lean below, and it depends only on the three standard
+# axioms. What it does not mean: that the statement is the right formalization of the mathematics (read Check.lean),
+# or that the companion "uniform bounds" manuscript (which has no Lean proof) is correct.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/verify_oai_quintic.yml
+
+permissions:
+  contents: read
+
+env:
+  OAI_REPO: https://github.com/openai/math.git
+  OAI_SHA: 3344da59991ed94f9ba711217b29c1d760badfa6
+  MATHLIB_REV: d13f23b723b8a846827a245b89c10fc7d3f11612
+  LEAN_TOOLCHAIN: leanprover/lean4:v4.34.1
+
+jobs:
+  build-and-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Fetch the proof files at the pinned commit
+        run: |
+          git clone --filter=blob:none --no-checkout "$OAI_REPO" src
+          cd src
+          git sparse-checkout init --cone
+          git sparse-checkout set lean/OAI/Analysis/LienardCycles lean/ComparatorChallenges
+          git checkout "$OAI_SHA"
+          git rev-parse HEAD
+          ls lean/OAI/Analysis/LienardCycles | wc -l
+          cat lean/lean-toolchain
+
+      - name: Source scan (no sorry / axiom / native_decide / unsafe / opaque / custom elaboration)
+        run: |
+          cd src/lean/OAI/Analysis/LienardCycles
+          wc -l *.lean | tail -1
+          if grep -n -E '\b(sorry|admit|axiom|native_decide|unsafe|implemented_by|opaque|macro|macro_rules|elab|elab_rules|syntax|run_cmd|initialize)\b' *.lean | grep -v -E '^[^:]+:[0-9]+:\s*(--|/-)'; then
+            echo "scan: suspicious constructs found (see above)"; exit 1
+          fi
+          echo "scan: ok"
+          echo "imports from outside the folder:"; grep -h '^import' *.lean | grep -v LienardCycles | sort | uniq -c
+
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o elan-init.sh
+          sh elan-init.sh -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Minimal Lake project (their files + pinned Mathlib only)
+        run: |
+          mkdir -p proj/OAI/Analysis
+          cp -r src/lean/OAI/Analysis/LienardCycles proj/OAI/Analysis/
+          cd proj
+          echo "$LEAN_TOOLCHAIN" > lean-toolchain
+          cat > lakefile.toml <<EOF
+          name = "oaicheck"
+          defaultTargets = ["OAI"]
+
+          [[require]]
+          name = "mathlib"
+          git = "https://github.com/leanprover-community/mathlib4"
+          rev = "$MATHLIB_REV"
+
+          [[lean_lib]]
+          name = "OAI"
+          globs = ["OAI.Analysis.LienardCycles.+"]
+          EOF
+          cat > Check.lean <<'EOF'
+          import OAI.Analysis.LienardCycles.Main
+          open OAI.QuinticLienard
+
+          -- The definitions are what the paper says (each `rfl` fails if a definition were something else).
+          example : Plane = (ℝ × ℝ) := rfl
+          example (F : Polynomial ℝ) (z : Plane) : vectorField F z = (z.2 - F.eval z.1, -z.1) := rfl
+          example (F : Polynomial ℝ) (z : ℝ → Plane) :
+              IsSolution F z ↔ ∀ t : ℝ, HasDerivAt z (vectorField F (z t)) t := Iff.rfl
+          example (F : Polynomial ℝ) (C : Set Plane) :
+              IsPeriodicOrbit F C ↔ ∃ (z : ℝ → Plane) (T : ℝ),
+                IsSolution F z ∧ 0 < T ∧ Function.Periodic z T ∧ (∃ s t : ℝ, z s ≠ z t) ∧ C = Set.range z := Iff.rfl
+          example (F : Polynomial ℝ) (C : Set Plane) :
+              IsLimitCycle F C ↔ (IsPeriodicOrbit F C ∧
+                ∃ U : Set Plane, IsOpen U ∧ C ⊆ U ∧
+                  ∀ C' : Set Plane, IsPeriodicOrbit F C' → C' ⊆ U → C' = C) := Iff.rfl
+
+          -- The statement, written out in full here; it is proved by their `main` and nothing else.
+          theorem pinned :
+              (∀ F : Polynomial ℝ, F.degree ≤ 5 → {C : Set Plane | IsLimitCycle F C}.encard ≤ 2) ∧
+              (∃ F : Polynomial ℝ, F.degree ≤ 5 ∧ {C : Set Plane | IsLimitCycle F C}.encard = 2) :=
+            OAI.QuinticLienard.main
+
+          #print axioms pinned
+          EOF
+          lake update
+          lake exe cache get
+
+      - name: Build (fails on any error)
+        run: |
+          cd proj
+          lake build 2>&1 | tee build.log | tail -40
+          test "${PIPESTATUS[0]}" -eq 0
+          if grep -q -i "declaration uses 'sorry'\|sorryAx" build.log; then echo "build: sorry found"; exit 1; fi
+          echo "build: ok"
+
+      - name: Statement pin and axiom audit
+        run: |
+          cd proj
+          lake env lean Check.lean 2>&1 | tee check.log
+          python3 - <<'EOF'
+          import re, sys
+          t = open('check.log').read()
+          if 'error' in t.lower(): sys.exit("check: Lean reported an error")
+          m = re.search(r"'pinned' depends on axioms: \[([^\]]*)\]", t, re.S)
+          if not m: sys.exit("check: no axiom report found")
+          ax = {a.strip() for a in m.group(1).replace('\n', ' ').split(',') if a.strip()}
+          extra = ax - {'propext', 'Classical.choice', 'Quot.sound'}
+          print("axioms:", sorted(ax))
+          if extra: sys.exit(f"check: non-standard axioms {sorted(extra)}")
+          print("check: ok - statement pinned, standard axioms only")
+          EOF
+
+      - name: Kernel replay of the final module with leanchecker
+        run: |
+          cd proj
+          TOOLBIN="$(dirname "$(elan which lean)")"
+          lake env "$TOOLBIN/leanchecker" OAI.Analysis.LienardCycles.Main && echo "leanchecker (Main): ok"
+
+      # One module per invocation: a single invocation over all 146 modules was cancelled after 33 minutes on the hosted
+      # runner (run 46348810955), most likely for memory. Each call replays that module's declarations on top of its imports.
+      - name: Kernel replay of all 146 modules with leanchecker (one at a time)
+        run: |
+          cd proj
+          TOOLBIN="$(dirname "$(elan which lean)")"
+          n=0
+          for f in OAI/Analysis/LienardCycles/*.lean; do
+            m=$(echo "$f" | sed 's#/#.#g; s#\.lean$##')
+            lake env "$TOOLBIN/leanchecker" "$m" > replay.out 2>&1 || { echo "leanchecker FAILED on $m"; tail -20 replay.out; exit 1; }
+            n=$((n+1))
+          done
+          echo "leanchecker (all modules, one at a time): ok, $n modules"
+
+      - name: Compare their challenge definitions with their model file (informational)
+        continue-on-error: true
+        run: |
+          cd src/lean
+          sed -n '/^abbrev Plane/,/^open scoped/p' ComparatorChallenges/QuinticLienard.lean | sed '$d' > /tmp/challenge_defs.txt
+          sed -n '/^abbrev Plane/,/^end QuinticLienard/p' OAI/Analysis/LienardCycles/Model.lean | sed '$d' > /tmp/model_defs.txt
+          diff /tmp/challenge_defs.txt /tmp/model_defs.txt && echo "definitions identical in challenge and solution"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: oai-quintic-logs
+          path: |
+            proj/build.log
+            proj/check.log

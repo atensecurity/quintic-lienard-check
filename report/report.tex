@@ -1,0 +1,345 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue]{hyperref}
+
+\newtheorem{theorem}{Theorem}
+\theoremstyle{definition}
+\newtheorem{hypothesis}{Hypothesis}
+\newtheorem*{remark}{Remark}
+\newcommand{\eps}{\varepsilon}
+\newcommand{\lean}[1]{\texttt{#1}}
+\setlist{itemsep=2pt,topsep=4pt}
+
+\title{Checking an AI-generated proof:\\ the quintic Li\'enard bound and its companion manuscript}
+\author{Nyah Check\\[2pt] Aten Security Research\\[2pt] \texttt{n@atensecurity.com}}
+\date{}
+
+\begin{document}
+\maketitle
+\thispagestyle{plain}
+
+\begin{abstract}
+\noindent In its 2026 mathematics release OpenAI published a Lean-verified proof that a classical Li\'enard system of
+degree at most five has at most two limit cycles, together with a 160-page manuscript, not formalized, claiming a
+uniform bound on limit cycles for planar polynomial vector fields of every degree. We report an independent check of
+the first, a Lean derivation of one consequence of it that is conditional on a single named hypothesis, and a
+section-by-section reading record of the second. We prove no new theorem about limit cycles. The quintic proof passed
+every machine check we ran. In the manuscript we found no error and verified no theorem; we list where the unchecked
+steps are. Nearly all of this work was carried out with AI systems under the direction of one person, and the report
+separates what a machine checked from what was only read. This is a technical report and has not been peer
+reviewed.
+\end{abstract}
+
+\section{Summary}
+
+\paragraph{What is OpenAI's.} Both mathematical results discussed here are from family 143 of OpenAI's public
+repository \cite{oaiquintic,oaiuniform}. The proof of the quintic bound, its Lean formalization, and the uniform-bound
+manuscript are theirs.
+
+\paragraph{What is ours.}
+\begin{enumerate}
+\item \textbf{A re-check of the Lean proof} (Section~\ref{sec:check}). From a clean machine at their pinned versions:
+all 146 files build; the theorem proved is the stated one; it uses only Lean's three standard axioms; all modules
+replay in the kernel.
+\item \textbf{A conditional corollary in Lean} (Section~\ref{sec:bridge}). For a slow--fast degree-five family, at
+most two periodic orbits in the whole plane, isolated or not, assuming Hypothesis~\ref{hyp:H}. The hypothesis is not
+proved.
+\item \textbf{An account of why the bound is two} (Section~\ref{sec:why}), relating their global argument to the
+slow--fast literature. It is a reading of their paper, not an independent derivation.
+\item \textbf{A reading record of the uniform-bound manuscript} (Section~\ref{sec:audit}): 153 classified steps over
+four passes, none found wrong, 64 not checkable end to end by the reader.
+\end{enumerate}
+
+\paragraph{What we do not claim.} We did not prove the quintic bound. We did not verify the uniform-bound manuscript
+and do not know whether it is correct. No specialist in limit cycles has reviewed this report.
+
+\section{The two claims}
+
+Consider the classical Li\'enard system
+\begin{equation}\label{eq:lienard}
+  \dot x = y - F(x), \qquad \dot y = -x ,
+\end{equation}
+with $F$ a real polynomial. A \emph{limit cycle} is a periodic orbit that has a neighbourhood containing no other
+periodic orbit. Lins Neto, de Melo and Pugh conjectured in 1977 that \eqref{eq:lienard} has at most
+$\lfloor (\deg F-1)/2\rfloor$ limit cycles \cite{lmp}. The conjecture is false for $\deg F\ge 6$
+\cite{dpr,dmd}; degree five had remained open, with partial results including the slow--fast case \cite{ccx}.
+
+\begin{theorem}[OpenAI \cite{oaiquintic}; Lean: \lean{OAI.QuinticLienard.main}]\label{thm:oai}
+If $\deg F\le 5$ then \eqref{eq:lienard} has at most two limit cycles, and some such $F$ has exactly two.
+\end{theorem}
+
+The companion manuscript \cite{oaiuniform} claims that for each $d$ there is a finite $B(d)$ bounding the number of
+limit cycles of every real planar polynomial vector field of degree at most $d$: the uniform boundedness assertion in
+the second part of Hilbert's sixteenth problem. The bound is not effective. \textbf{There is no formalization of
+this claim.} The Lean development covers Theorem~\ref{thm:oai} only, a distinction that summaries of the release
+do not always keep.
+
+\section{Checking the Lean proof}\label{sec:check}
+
+\subsection{What a check can and cannot show}
+
+A Lean proof reduces the question ``is the argument right?'' to three smaller ones: is the kernel that accepted it
+sound; were any escape hatches used (extra axioms, \lean{sorry}, compiler-trusted evaluation); and does the formal
+statement say what the informal theorem says. The first two can be checked mechanically by anyone. The third cannot.
+
+\subsection{What was run}
+
+The check is a CI workflow (\lean{.github/workflows/verify\_oai\_quintic.yml}) that starts from OpenAI's repository at
+commit \lean{3344da59}, with their toolchain (Lean \lean{v4.34.1}) and their Mathlib commit (\lean{d13f23b7}).
+
+\begin{center}
+\begin{tabular}{@{}p{0.30\textwidth}p{0.62\textwidth}@{}}
+\toprule
+Step & Result \\
+\midrule
+Source scan of the 146 files (16{,}659 lines) & No \lean{sorry}, \lean{admit}, \lean{axiom}, \lean{native\_decide},
+\lean{unsafe}, \lean{implemented\_by} or \lean{opaque} \\
+Build on a clean Linux runner & All files compile; only Mathlib is imported \\
+Statement pin & The proved theorem is definitionally equal to a copy of the statement written out in the workflow
+(closed by \lean{rfl}) \\
+Axiom report & \lean{propext}, \lean{Classical.choice}, \lean{Quot.sound} only \\
+Kernel replay (\lean{leanchecker}) & All 146 modules replay, one module at a time \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+All steps passed, and a second build on a different machine agreed.
+
+\subsection{The statement}
+
+In the Lean source the vector field is $(z_2-F(z_1),\,-z_1)$; a periodic orbit is the range of a nonconstant periodic
+solution; a limit cycle is a periodic orbit with an open neighbourhood meeting no other periodic orbit; and the theorem
+is
+\begin{gather*}
+ \bigl(\forall F,\ \deg F\le 5 \Rightarrow \#\{C : C \text{ limit cycle of } F\}\le 2\bigr)\\
+ {}\wedge\ \bigl(\exists F,\ \deg F\le 5 \wedge \#\{C : C \text{ limit cycle of } F\}= 2\bigr),
+\end{gather*}
+with cardinality in the extended naturals. We read these definitions and see no trick in them. That is a reading by
+non-specialists.
+
+\subsection{What was not done}
+
+No independent kernel (such as nanoda) was run on their proof, and their own Comparator configuration was not
+executed. The definitions were not reviewed by a specialist. The 40-page paper was read by an AI system, which found
+no gap and confirmed numerically that the method's key inequality fails in degree six, as it must.
+
+\section{A conditional corollary}\label{sec:bridge}
+
+\subsection{The family}
+
+Before the release we had been studying, for $\eps>0$, the slow--fast system
+\begin{equation}\label{eq:ours}
+ \dot x = F(x)-y,\qquad \dot y=\eps\,(x-\lambda),\qquad F'(x)=-x(x-a)(x-b)(x-1),\quad F(0)=0,
+\end{equation}
+with $0<a<\lambda<b<1$ and $\lambda>\tfrac12$, near the reference values $a_p=(\sqrt5-1)/4$, $b_p=(5-\sqrt5)/4$
+(a configuration from Li and Lu \cite{lilu}). With $X=x-\lambda$, $y=-\sqrt\eps\,W$ and time $\tau=\sqrt\eps\,t$,
+\eqref{eq:ours} becomes
+\[
+ X' = W-G(X),\qquad W'=-X,\qquad G(X)=-F(X+\lambda)/\sqrt\eps ,
+\]
+a system of the form \eqref{eq:lienard} with $\deg G=5$. The odd Taylor coefficients of $G$ at $0$ have the signs of
+$-F'(\lambda)\ge 0$, $-F'''(\lambda)<0$ and $+1$. In the sign partition of \cite{oaiquintic} this is the one case in
+which two limit cycles can occur.
+
+\subsection{Limit cycles and all periodic orbits}
+
+Theorem~\ref{thm:oai} bounds \emph{isolated} periodic orbits. A centre has infinitely many periodic orbits and no limit
+cycle, and the theorem is silent about it. A statement about \emph{all} periodic orbits therefore needs to exclude a
+continuum of them. OpenAI's library contains what is needed to reduce this to one fact. It proves that every periodic
+orbit, isolated or not, gives a zero of a \emph{matching function} $\Delta$ (Section~\ref{sec:why}), and that $\Delta$
+is analytic on its domain, an interval of widths. Hence either $\Delta\equiv 0$, or every zero of $\Delta$ is isolated
+and their count applies to all periodic orbits.
+
+\begin{hypothesis}[\lean{MatchingNotIdenticallyZero}]\label{hyp:H}
+For the classical form of \eqref{eq:ours} with parameters $(a,b,\lambda,\eps)$, the matching function $\Delta$ of
+\cite{oaiquintic} is not identically zero on its domain: there is a width $r$ in the domain with $\Delta(r)\ne 0$.
+\end{hypothesis}
+
+\begin{theorem}[Lean: \lean{Lie5.periodicOrbits\_encard\_le\_two}; conditional]\label{thm:bridge}
+Let $\eps>0$, $F'(\lambda)\le 0$ and $F'''(\lambda)>0$. If Hypothesis~\ref{hyp:H} holds for $(a,b,\lambda,\eps)$, then
+\eqref{eq:ours} has at most two periodic orbits in the plane.
+\end{theorem}
+
+The proof uses OpenAI's lemmas and no new analysis: the change of variables maps periodic orbits injectively to
+periodic orbits of the classical form; each gives a zero of $\Delta$; under Hypothesis~\ref{hyp:H} each zero is
+isolated; and their case analysis bounds isolated zeros by two. A second theorem
+(\lean{Lie5.local\_two\_cycle\_bound\_of\_matching}) restates this in the local form we had originally aimed at.
+Its proof gives a global bound, so the ``window'' in that statement plays no role.
+
+Both theorems compile with no \lean{sorry} and depend only on the three standard axioms. A CI job checks this and
+fails if the hypothesis ever disappears from the statements without the documentation being updated.
+
+\subsection{Status of the hypothesis}
+
+Hypothesis~\ref{hyp:H} is \textbf{not proved}. It is not needed for, and not addressed by, \cite{oaiquintic}. We believe it for the classical reason: the leading coefficient of $G$
+is positive, so the system is dissipative at infinity and cannot have a band of periodic orbits reaching out to
+infinity. What we have:
+
+\begin{itemize}
+\item \emph{An exact identity.} With $E=(X^2+W^2)/2$, $\dot E=-X\,G(X)$, so $\oint X\,G(X)\,dt=0$ on a periodic orbit.
+\item \emph{Numerics.} At the reference coefficients the return displacement on the positive $W$-axis is negative and
+grows with amplitude, for $\eps=1,\ 0.1,\ 0.01$ (for instance $-7.04,\ -7.24,\ -7.39$ at $W_0=8$).
+\end{itemize}
+
+\section{Why two}\label{sec:why}
+
+This section summarizes the argument of \cite{oaiquintic} as we understand it.
+
+\begin{enumerate}
+\item \emph{Arch coordinates.} On each half-plane put $u=x^2/2$ and use $y$ as the independent variable. A half-orbit
+becomes an arch of the scalar equation $du/dy=\varphi_\pm(u)-y$ with $\varphi_\pm(u)=F(\pm\sqrt{2u})=E(u)\pm p(u)$,
+where $E$ comes from the even part of $F$ and $p$ from the odd part.
+\item \emph{Matching.} At a common base height each arch has a half-width $r$ and a midpoint $M_\pm(r)$. Periodic
+orbits correspond to zeros of $\Delta(r)=M_+(r)-M_-(r)$. No hyperbolicity is assumed, so multiple cycles are counted.
+\item \emph{Quadratic fit.} Every arch is fitted, uniquely and smoothly, by the arch of a quadratic profile
+$\lambda u+\kappa u^2/2$ with the same midpoint and the same derivative of the midpoint.
+\item \emph{Why quadratic.} For a quadratic profile the arch equation is a Riccati equation. It linearizes, and the
+correspondence between the endpoints of an arch has an explicit Schwarzian derivative, which gives a sign for the
+transport of the fitted curvature.
+\item \emph{Sign partition.} Write $p(u)=e\,u^{1/2}+c\,u^{3/2}+a\,u^{5/2}$ with $a\ge 0$ after a reflection. Three of the
+four sign patterns of $(e,c)$ give at most one cycle. In the fourth, $e\ge0$, $c<0$, the fitted curvatures satisfy
+$\kappa_+$ increasing and $\kappa_-$ decreasing in $r$, and
+\[
+ \Delta' = A\,\Delta + B\,(\kappa_+-\kappa_-),\qquad B>0 .
+\]
+A linear equation with a monotone source has at most two zeros, counted with multiplicity.
+\end{enumerate}
+
+\paragraph{Why five and not six.} The even part of a quintic is at most quartic in $x$, hence quadratic in $u$: it lies
+inside the comparison family. The odd part has exactly three coefficients, which is what makes the partition into
+one-signed cases complete. A degree-six term puts a cubic in $u$ into the even part; a degree-seven term adds a fourth
+odd coefficient. Both must break the argument, since four limit cycles occur in degrees six and seven \cite{dpr,dmd}.
+
+\paragraph{Relation to the slow--fast picture.} In the singular-perturbation literature \cite{lilu,dmdr14,dmdr21,ccx}
+the count near a canard cycle is governed by the slow divergence integral, which has at most one zero along the
+relevant family. Both arguments have the same shape: a displacement function whose derivative is a positive factor
+times a scalar with at most one sign change. At a periodic orbit both scalars have the sign of the logarithm of the
+Floquet multiplier. They differ away from cycles: \cite{oaiquintic} proves monotonicity of $\kappa_+-\kappa_-$ for every
+arch, with no small parameter, while in our numerical experiments the slow--fast scalar was not monotone along families
+of orbits and had the right sign behaviour only at its zeros. This comparison is our own reasoning and has not been
+checked by anyone.
+
+\section{Reading the uniform-bound manuscript}\label{sec:audit}
+
+\subsection{Method}
+
+The manuscript \cite{oaiuniform} was read in five passes by AI systems. The first pass was a general reading of about
+half the text. In the other four, each load-bearing step was put in one of four classes: complete as written (the
+reader could re-derive it from what it cites); asserted without argument; argued but not checkable end to end by the
+reader; wrong. Where a claim could be tested numerically a script was written that could fail, and the scripts are in
+the repository. \textbf{This procedure cannot establish that a proof is correct.} It can find errors, and it can say
+where a specialist should look first.
+
+\subsection{Counts}
+
+\begin{center}
+\begin{tabular}{@{}lp{0.40\textwidth}rrrr@{}}
+\toprule
+Pass & Scope & Complete & Asserted & Unchecked & Wrong \\
+\midrule
+2 & Sections 6--8 (transfer maps), 4.4--4.7 & 10 & 8 & 34 & 0 \\
+3 & Sections 2--3, 4.1--4.3, 10 & 19 & 4 & 19 & 0 \\
+4 & Section 9 (cell decomposition) & 26 & 3 & 5 & 0 \\
+5 & Lemmas 3.5, 3.7; Section 6 cost; Section 11 & 19 & 0 & 6 & 0 \\
+\midrule
+ & Total (153) & 74 & 15 & 64 & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+``Unchecked'' means argued but not checkable end to end by the reader. Later passes revisit some steps of earlier ones, so the rows overlap and the total overstates the number of distinct
+steps. ``Complete'' is always conditional on the results a step cites.
+
+\subsection{Findings}
+
+\begin{itemize}
+\item \emph{Architecture.} The argument does not rest on naive compactness. It uses a preparation theorem of Lion and
+Rolin in place of desingularization, a projection count for uniformity, and a quasi-analytic separation theorem of its
+own to exclude accumulation of cycles.
+\item \emph{The cell decomposition (Section 9) mostly closes.} Nine worked examples, about 780{,}000 sample points,
+left no region unclassified. But the decomposition carries little of the difficulty.
+\item \emph{The separation theorem (their Theorem 3.2).} Six families of candidate counterexamples were tried; none
+survived. Five steps in Lemmas 3.5 and 3.7 that an earlier pass could not verify were later re-derived. One sentence
+at the end of Lemma 3.7 remains open; it follows only under one reading of their Definition 3.1(4).
+\item \emph{One hypothesis has almost no slack.} An explicit function meets every hypothesis of the separation theorem
+except the cutoff cost (their (3.7)); with a slightly weaker cost the margin is a factor $(\log\log X)^2$. The estimates
+that deliver this cost therefore matter more than their length suggests. For the additive model of Section 6 the cost
+is met with margin: the measured decay rate was $1.003$--$1.014$ against a predicted $1$.
+\item \emph{A cited gap in earlier work.} The manuscript links one step to a known gap in Ilyashenko's proof of
+finiteness, identified by Yeung \cite{yeung}. It describes that gap accurately; its own treatment addresses a different
+difficulty, which the reader followed in outline only.
+\end{itemize}
+
+\subsection{Where the unchecked steps are}
+
+\begin{enumerate}
+\item The angular estimates of Section 2, on which the separation theorem depends.
+\item Section 8: the source-cost and ``retestability'' claims for saddle-node and resonant-saddle unfoldings, which are
+argued in a few sentences each; and the uniformity of the Section 6 bound over parameter boxes.
+\item The order in which constants are chosen between Sections 9 and 10, and their Lemma 10.6 along a sequence of
+orbits.
+\end{enumerate}
+
+None of these is known to be wrong.
+
+\section{Observations on checking AI-generated work}
+
+\begin{enumerate}
+\item \textbf{A formal proof relocates trust.} After Section~\ref{sec:check} what remains to trust is the kernel, the
+library's basic definitions, and about twenty lines of statement. That is small enough for a specialist to read in
+minutes, which is the point of the exercise.
+\item \textbf{Scope is where the risk is.} The verified object (degree-five Li\'enard) and the headline (Hilbert's
+sixteenth problem) are different claims in the same release. The failure mode to guard against is not a wrong formal
+proof but a correct formal proof of a narrower statement than the one being advertised.
+\item \textbf{Pin the statement, not just the build.} A green build shows that something was proved. A definitional
+equality against a statement written out independently shows what.
+\item \textbf{An AI reading of an AI proof is weak evidence.} The reader and the author may share blind spots, and a
+reader asked to confirm tends to confirm. We mitigated this by asking for classification rather than a verdict, by
+writing tests that can fail, and by recording what was not checked. The result is a map, not a certificate.
+\item \textbf{Provenance must be checkable.} The third-party proof is fetched at a pinned commit and every file is
+verified against recorded SHA-256 checksums, so a reviewer does not have to trust a copy made by us.
+\end{enumerate}
+
+\section{Limitations}
+
+No specialist in the qualitative theory of differential equations has reviewed this report or the underlying notes.
+Every reading described here was done by an AI system. The numerical checks are sanity checks at a few parameter
+values. The conditional theorem of Section~\ref{sec:bridge} is conditional. The manuscript \cite{oaiuniform} is 160
+pages of hard analysis and nothing here should be read as evidence that it is correct or incorrect.
+
+\paragraph{How the work was done.} The Lean code, scripts, notes and this report were produced largely with
+Anthropic's Claude, directed by one person, who also decided what to claim. The repository states for each item
+whether it was checked by a machine or only read.
+
+\clearpage
+\begin{thebibliography}{99}
+\bibitem{oaiquintic} OpenAI, \emph{Two limit cycles for quintic Li\'enard systems}, OpenAI Math Release preprint,
+24 September 2026; family 143 of \url{https://github.com/openai/math}, with Lean formalization
+\lean{OAI.QuinticLienard.main}.
+\bibitem{oaiuniform} OpenAI, \emph{Uniform bounds for planar polynomial limit cycles}, same release and family
+(not formalized).
+\bibitem{ccx} H.~Chen, L.~Chen, Y.~Xiao, \emph{Limit cycles of slow-fast quintic Li\'enard systems}, arXiv:2610.13080
+(2026).
+\bibitem{lilu} C.~Li, K.~Lu, \emph{Slow divergence integral and its application to classical Li\'enard equations of
+degree 5}, J.~Differential Equations 257 (2014), 4437--4469.
+\bibitem{dmdr14} P.~De Maesschalck, F.~Dumortier, R.~Roussarie, \emph{Canard cycle transition at a slow-fast passage
+through a jump point}, C.~R.~Math.\ Acad.\ Sci.\ Paris 352 (2014), 317--320.
+\bibitem{dmdr21} P.~De Maesschalck, F.~Dumortier, R.~Roussarie, \emph{Canard Cycles: From Birth to Transition},
+Springer, 2021.
+\bibitem{dpr} F.~Dumortier, D.~Panazzolo, R.~Roussarie, \emph{More limit cycles than expected in Li\'enard
+equations}, Proc.\ Amer.\ Math.\ Soc.\ 135 (2007), 1895--1904.
+\bibitem{dmd} P.~De Maesschalck, F.~Dumortier, \emph{Classical Li\'enard equations of degree $n\ge 6$ can have
+$[(n-1)/2]+2$ limit cycles}, J.~Differential Equations 250 (2011), 2162--2176.
+\bibitem{lmp} A.~Lins Neto, W.~de Melo, C.~C.~Pugh, \emph{On Li\'enard's equation}, Lecture Notes in Math.\ 597,
+Springer, 1977.
+\bibitem{yeung} M.~Yeung, \emph{Dulac's Theorem Revisited}, Qual.\ Theory Dyn.\ Syst.\ 24 (2025), article 57;
+arXiv:2402.12506.
+\end{thebibliography}
+
+\end{document}

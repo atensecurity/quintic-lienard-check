@@ -1,0 +1,15 @@
+{
+  "challenge_module": "Challenge",
+  "solution_module": "Lie5",
+  "theorem_names": [
+    "Lie5.local_two_cycle_bound",
+    "Lie5.hausdorff_two_cycle_bound",
+    "Lie5.multiplicity_bound",
+    "Lie5.exists_unique_balance_parameter"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ]
+}
