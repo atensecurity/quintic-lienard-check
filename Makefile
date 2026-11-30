@@ -61,8 +61,8 @@ check: lean  # fails until the Lean proof is complete; use lean-progress meanwhi
 
 # Green only when the formal proof is complete. Until then this fails by design.
 lean:
-	cd $(LEAN_DIR) && lake build 2>&1 | grep -v "^info: .*remote URL\|^  old:\|^  new:" | tee .lake/build.log; \
-	  test $${PIPESTATUS[0]:-0} -eq 0 || true
+	@# POSIX sh only (GitHub runners use dash): the verdict comes from the log, not from the pipeline's exit status.
+	cd $(LEAN_DIR) && { lake build 2>&1 || true; } | grep -v "^info: .*remote URL\|^  old:\|^  new:" | tee .lake/build.log
 	@if grep -q "error" $(LEAN_DIR)/.lake/build.log; then echo "lean: FAILED (compile error)"; exit 1; fi
 	@if grep -q "sorry" $(LEAN_DIR)/.lake/build.log; then \
 	  echo "lean: NOT COMPLETE - the project still depends on sorry (see make lean-progress)"; exit 1; fi
