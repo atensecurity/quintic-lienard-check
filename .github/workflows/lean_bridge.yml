@@ -152,7 +152,9 @@ jobs:
           cd lean-bridge
           TOOLBIN="$(dirname "$(elan which lean)")"
           n=0
-          for f in Bridge/*.lean Bridge.lean; do
+          # Bridge.lean itself only imports these modules and declares nothing; replaying it costs about 40 minutes of
+          # re-loading and a hosted runner was shut down during it once, so it is not replayed.
+          for f in Bridge/*.lean; do
             m=$(echo "$f" | sed 's#/#.#g; s#\.lean$##')
             lake env "$TOOLBIN/leanchecker" "$m" > replay.out 2>&1 || { echo "leanchecker FAILED on $m"; tail -20 replay.out; exit 1; }
             n=$((n+1))
