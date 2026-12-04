@@ -48,7 +48,7 @@ Almost all of it was produced with AI systems (Anthropic's Claude) directed by o
 
 - OpenAI, family 143 of `github.com/openai/math`: *Two limit cycles for quintic Liénard systems* and *Uniform bounds for
   planar polynomial limit cycles* (24 September 2026), and the Lean proof of the first. Apache-2.0.
-- H. Chen, L. Chen, Y. Xiao, *Limit cycles of slow-fast quintic Liénard systems*, arXiv:2610.13080.
+- H. Chen, L. Chen, Y. Xiao, *Slow–fast quintic Liénard systems admit at most 2 limit cycles*, arXiv:2610.13080.
 - C. Li and K. Lu, slow divergence integrals and canard cycle shapes in degree-five Liénard systems (2014).
 - P. De Maesschalck, F. Dumortier, R. Roussarie: the 2014 note on canard cycle transition and *Canard Cycles* (2021).
 - A. Lins Neto, W. de Melo, C. C. Pugh (1977) for the conjecture. Full references: `docs/analysis/why-two.md`.

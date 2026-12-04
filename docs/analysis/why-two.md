@@ -102,7 +102,7 @@ content is:
    `github.com/openai/math`, with Lean formalization `OAI.QuinticLienard.main`. Cite with the BibTeX block in its
    directory (`OAI:two-limit-cycles-for-quintic-lienard-systems-September-24-2026`).
 2. OpenAI, *Uniform bounds for planar polynomial limit cycles*, same release and family (not formalized; unverified).
-3. H. Chen, L. Chen, Y. Xiao, *Limit cycles of slow-fast quintic Liénard systems*, arXiv:2610.13080 (2026).
+3. H. Chen, L. Chen, Y. Xiao, *Slow–fast quintic Liénard systems admit at most 2 limit cycles*, arXiv:2610.13080 (2026).
 4. C. Li, K. Lu, *Slow divergence integral and its application to classical Liénard equations of degree 5*,
    J. Differential Equations 257 (2014) 4437-4469.
 5. P. De Maesschalck, F. Dumortier, R. Roussarie, *Canard cycle transition at a slow-fast passage through a jump point*,

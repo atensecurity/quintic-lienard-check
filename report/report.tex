@@ -197,6 +197,12 @@ on a compact neighbourhood of the reference coefficients; in Lean this is
 so the range is about $\eps<4\cdot10^{-7}$. The proof never uses the window, so the local statement is a corollary of
 the global one. And everything rests on Theorem~\ref{thm:oai}.
 
+\paragraph{Independent work.} For each fixed quintic $F$, Chen, Chen and Xiao \cite{ccx} (version~2, Corollary~1.4)
+prove that for all sufficiently small $\eps$ and every $\lambda$ the system has at most two limit cycles counted with
+multiplicity, by geometric singular perturbation theory and independently of \cite{oaiquintic}. Their conclusion is
+stronger than that of Theorem~\ref{thm:small}; their threshold is not explicit and depends on $F$, which is fixed. We
+have not checked their proof.
+
 \subsection{What was checked, and what remains open}
 
 All theorems of this section compile with no \lean{sorry} and depend only on the three standard axioms. The three
@@ -352,7 +358,7 @@ whether it was checked by a machine or only read.
 \lean{OAI.QuinticLienard.main}.
 \bibitem{oaiuniform} OpenAI, \emph{Uniform bounds for planar polynomial limit cycles}, same release and family
 (not formalized).
-\bibitem{ccx} H.~Chen, L.~Chen, Y.~Xiao, \emph{Limit cycles of slow-fast quintic Li\'enard systems}, arXiv:2610.13080
+\bibitem{ccx} H.~Chen, L.~Chen, Y.~Xiao, \emph{Slow--fast quintic Li\'enard systems admit at most 2 limit cycles}, arXiv:2610.13080
 (2026).
 \bibitem{lilu} C.~Li, K.~Lu, \emph{Slow divergence integral and its application to classical Li\'enard equations of
 degree 5}, J.~Differential Equations 257 (2014), 4437--4469.
